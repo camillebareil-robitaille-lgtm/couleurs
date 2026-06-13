@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Le cercle chromatique interactif</title>
+  <style>
+    :root {
+      --bg: #f7fbff;
+      --bg-warm: #fff7ec;
+      --bg-cool: #f0fff8;
+      --ink: #172033;
+      --muted: #5d6678;
+      --line: #dfe6f0;
+      --surface: rgba(255, 255, 255, 0.86);
+      --surface-solid: #ffffff;
+      --focus: #1f6feb;
+      --shadow: 0 18px 45px rgba(31, 42, 68, 0.13);
+      --small-shadow: 0 10px 28px rgba(31, 42, 68, 0.11);
+      --radius: 18px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      color: var(--ink);
+      font-family: Arial, Helvetica, sans-serif;
+      background:
+        linear-gradient(135deg, var(--bg) 0%, var(--bg-warm) 48%, var(--bg-cool) 100%);
+    }
+
+    button {
+      font: inherit;
+    }
+
+    button:focus-visible {
+      outline: 4px solid rgba(31, 111, 235, 0.35);
+      outline-offset: 4px;
+    }
+
+    .app {
+      width: min(1180px, calc(100% - 32px));
+      min-height: calc(100vh - 48px);
+      margin: 24px auto;
+      display: grid;
+      grid-template-columns: minmax(430px, 1.15fr) minmax(330px, 0.85fr);
+      gap: 28px;
+      align-items: center;
+    }
+
+    .wheel-panel {
+      min-width: 0;
+      padding: 22px;
+      border: 1px solid rgba(223, 230, 240, 0.86);
+      border-radius: var(--radius);
+      background: rgba(255, 255, 255, 0.7);
+      box-shadow: var(--shadow);
+    }
+
+    .wheel-shell {
+      position: relative;
+      width: min(100%, 690px);
+      aspect-ratio: 1;
+      margin: 0 auto;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle, rgba(255,255,255,0.94) 0 21%, rgba(255,255,255,0.52) 22% 38%, transparent 39%),
+        radial-gradient(circle, rgba(255,255,255,0.78), rgba(255,255,255,0.22) 64%, transparent 65%);
+    }
+
+    .wheel-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .color-segment {
+      stroke: rgba(255, 255, 255, 0.86);
+      stroke-width: 2;
+      transform-box: view-box;
+      transform-origin: center;
+      transition:
+        opacity 220ms ease,
+        filter 260ms ease,
+        transform 260ms ease,
+        stroke-width 260ms ease,
+        stroke 260ms ease;
+    }
+
+    .color-segment.is-dimmed {
+      opacity: 0.34;
+      filter: saturate(0.56) brightness(1.08);
+    }
+
+    .color-segment.is-selected {
+      opacity: 1;
+      transform: scale(1.045);
+      stroke: #ffffff;
+      stroke-width: 5;
+      filter:
+        saturate(1.25)
+        drop-shadow(0 0 13px var(--segment-color))
+        drop-shadow(0 8px 12px rgba(23, 32, 51, 0.15));
+    }
+
+    .wheel-center {
+      fill: rgba(255, 255, 255, 0.96);
+      stroke: rgba(23, 32, 51, 0.1);
+      stroke-width: 2;
+      filter: drop-shadow(0 8px 18px rgba(23, 32, 51, 0.15));
+    }
+
+    .wheel-center-text {
+      fill: #263248;
+      font-size: 24px;
+      font-weight: 800;
+      text-anchor: middle;
+    }
+
+    .wheel-center-subtext {
+      fill: #667085;
+      font-size: 13px;
+      font-weight: 700;
+      text-anchor: middle;
+    }
+
+    .color-label {
+      position: absolute;
+      z-index: 3;
+      max-width: 112px;
+      padding: 4px 7px;
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 999px;
+      color: #202839;
+      background: rgba(255, 255, 255, 0.88);
+      box-shadow: 0 6px 14px rgba(23, 32, 51, 0.11);
+      font-size: 0.82rem;
+      font-weight: 800;
+      line-height: 1.08;
+      text-align: center;
+      pointer-events: none;
+      transition:
+        transform 260ms ease,
+        box-shadow 260ms ease,
+        background-color 260ms ease;
+    }
+
+    .color-label.is-selected {
+      background: #ffffff;
+      box-shadow: 0 0 0 3px rgba(31, 111, 235, 0.18), 0 9px 19px rgba(23, 32, 51, 0.17);
+    }
+
+    .control-panel {
+      min-width: 0;
+      padding: 6px 0;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 12px;
+      color: #334155;
+      font-size: 0.88rem;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before {
+      content: "";
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: conic-gradient(#ffd400, #ff7a00, #d1007f, #5b2bb8, #00a7d6, #0aa85f, #ffd400);
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9);
+    }
+
+    h1 {
+      margin: 0;
+      max-width: 12ch;
+      font-size: 2.5rem;
+      line-height: 1.04;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 14px 0 24px;
+      max-width: 35rem;
+      color: var(--muted);
+      font-size: 1.08rem;
+      line-height: 1.5;
+    }
+
+    .button-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin: 0 0 20px;
+    }
+
+    .tool-button {
+      position: relative;
+      min-height: 54px;
+      padding: 13px 14px 13px 42px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      color: #263248;
+      background: rgba(255, 255, 255, 0.86);
+      box-shadow: 0 3px 10px rgba(23, 32, 51, 0.06);
+      cursor: pointer;
+      font-weight: 800;
+      line-height: 1.15;
+      text-align: left;
+      transition:
+        transform 180ms ease,
+        border-color 180ms ease,
+        box-shadow 180ms ease,
+        background-color 180ms ease;
+    }
+
+    .tool-button::before {
+      content: "";
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      width: 14px;
+      height: 14px;
+      border: 2px solid #8a96aa;
+      border-radius: 50%;
+      transform: translateY(-50%);
+      background: #ffffff;
+    }
+
+    .tool-button::after {
+      content: "";
+      position: absolute;
+      left: 19px;
+      top: 50%;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      transform: translateY(-50%) scale(0);
+      background: #172033;
+      transition: transform 180ms ease;
+    }
+
+    .tool-button:hover {
+      transform: translateY(-1px);
+      border-color: #b9c4d6;
+      box-shadow: 0 8px 20px rgba(23, 32, 51, 0.1);
+    }
+
+    .tool-button[aria-pressed="true"] {
+      border-color: #263248;
+      background: #ffffff;
+      box-shadow: 0 10px 26px rgba(23, 32, 51, 0.14);
+    }
+
+    .tool-button[aria-pressed="true"]::before {
+      border-color: #172033;
+    }
+
+    .tool-button[aria-pressed="true"]::after {
+      transform: translateY(-50%) scale(1);
+    }
+
+    .info-zone {
+      padding: 20px;
+      border: 1px solid rgba(223, 230, 240, 0.95);
+      border-radius: 16px;
+      background: var(--surface);
+      box-shadow: var(--small-shadow);
+    }
+
+    .info-zone h2 {
+      margin: 0 0 10px;
+      font-size: 1.35rem;
+      line-height: 1.2;
+      letter-spacing: 0;
+    }
+
+    .info-zone p {
+      margin: 0;
+      color: #39445a;
+      font-size: 1rem;
+      line-height: 1.58;
+    }
+
+    .info-zone ul {
+      margin: 12px 0 0;
+      padding-left: 1.2rem;
+      color: #39445a;
+      line-height: 1.55;
+    }
+
+    .selection-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(223, 230, 240, 0.95);
+    }
+
+    .selection-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      max-width: 100%;
+      padding: 6px 9px;
+      border: 1px solid rgba(23, 32, 51, 0.13);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.72);
+      color: #263248;
+      font-size: 0.88rem;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+
+    .selection-chip::before {
+      content: "";
+      flex: 0 0 auto;
+      width: 12px;
+      height: 12px;
+      border: 2px solid #ffffff;
+      border-radius: 50%;
+      background: var(--chip-color);
+      box-shadow: 0 0 0 1px rgba(23, 32, 51, 0.16);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (max-width: 920px) {
+      .app {
+        grid-template-columns: 1fr;
+        gap: 22px;
+        align-items: start;
+      }
+
+      .wheel-panel {
+        order: 1;
+      }
+
+      .control-panel {
+        order: 2;
+        padding: 0 2px 18px;
+      }
+
+      h1 {
+        max-width: none;
+        font-size: 2rem;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .app {
+        width: min(100% - 20px, 520px);
+        margin: 10px auto;
+      }
+
+      .wheel-panel {
+        padding: 12px;
+        border-radius: 14px;
+      }
+
+      .button-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .tool-button {
+        min-height: 50px;
+      }
+
+      .color-label {
+        max-width: 92px;
+        padding: 3px 5px;
+        font-size: 0.72rem;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        scroll-behavior: auto !important;
+        transition-duration: 1ms !important;
+        animation-duration: 1ms !important;
+        animation-iteration-count: 1 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="wheel-panel" aria-label="Cercle chromatique de douze couleurs">
+      <div class="wheel-shell" id="wheelShell">
+        <svg
+          class="wheel-svg"
+          id="wheelSvg"
+          viewBox="0 0 640 640"
+          role="img"
+          aria-labelledby="wheelTitle wheelDescription"
+        >
+          <title id="wheelTitle">Cercle chromatique CMJ</title>
+          <desc id="wheelDescription">
+            Cercle chromatique composé de douze segments : jaune, jaune-orangé, orange, rouge-orangé, magenta, rouge-violet, violet, bleu-violet, cyan, bleu-vert, vert et jaune-vert.
+          </desc>
+          <g id="segmentsLayer"></g>
+          <circle class="wheel-center" cx="320" cy="320" r="78"></circle>
+          <text class="wheel-center-text" x="320" y="314">CMJ</text>
+          <text class="wheel-center-subtext" x="320" y="342">pigmentaire</text>
+        </svg>
+      </div>
+      <p class="sr-only" id="keyboardHelp">
+        Les boutons à droite permettent de mettre en évidence les groupes de couleurs du cercle.
+      </p>
+    </section>
+
+    <section class="control-panel" aria-labelledby="mainTitle">
+      <p class="eyebrow">Arts plastiques</p>
+      <h1 id="mainTitle">Le cercle chromatique interactif</h1>
+      <p class="subtitle">Clique sur une notion pour voir les couleurs correspondantes.</p>
+
+      <div class="button-grid" role="group" aria-label="Notions de couleur">
+        <button class="tool-button" type="button" data-category="primary" aria-pressed="false">
+          Couleurs primaires
+        </button>
+        <button class="tool-button" type="button" data-category="secondary" aria-pressed="false">
+          Couleurs secondaires
+        </button>
+        <button class="tool-button" type="button" data-category="tertiary" aria-pressed="false">
+          Couleurs tertiaires
+        </button>
+        <button class="tool-button" type="button" data-category="warm" aria-pressed="false">
+          Couleurs chaudes
+        </button>
+        <button class="tool-button" type="button" data-category="cool" aria-pressed="false">
+          Couleurs froides
+        </button>
+        <button class="tool-button" type="button" data-category="all" aria-pressed="true">
+          Afficher toutes les couleurs
+        </button>
+      </div>
+
+      <article class="info-zone" id="infoZone" aria-live="polite" aria-atomic="true">
+        <h2 id="infoTitle">Découvrir le cercle chromatique</h2>
+        <div id="infoText">
+          <p>Le cercle chromatique permet d'organiser les couleurs selon leurs relations. Clique sur les différentes notions pour découvrir comment les couleurs sont regroupées.</p>
+        </div>
+        <div class="selection-list" id="selectionList" aria-label="Couleurs mises en évidence"></div>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    const colorData = [
+      { id: "jaune", name: "Jaune", hex: "#FFD400" },
+      { id: "jaune-orange", name: "Jaune-orangé", hex: "#FFB000" },
+      { id: "orange", name: "Orange", hex: "#FF7A00" },
+      { id: "rouge-orange", name: "Rouge-orangé", hex: "#F04A24" },
+      { id: "magenta", name: "Magenta", hex: "#D1007F" },
+      { id: "rouge-violet", name: "Rouge-violet", hex: "#9B1AAE" },
+      { id: "violet", name: "Violet", hex: "#5B2BB8" },
+      { id: "bleu-violet", name: "Bleu-violet", hex: "#2F55C7" },
+      { id: "cyan", name: "Cyan", hex: "#00A7D6" },
+      { id: "bleu-vert", name: "Bleu-vert", hex: "#00A994" },
+      { id: "vert", name: "Vert", hex: "#0AA85F" },
+      { id: "jaune-vert", name: "Jaune-vert", hex: "#90C83E" }
+    ];
+
+    const categoryData = {
+      all: {
+        title: "Découvrir le cercle chromatique",
+        colors: colorData.map((color) => color.id),
+        html: "<p>Le cercle chromatique permet d'organiser les couleurs selon leurs relations. Clique sur les différentes notions pour découvrir comment les couleurs sont regroupées.</p>"
+      },
+      primary: {
+        title: "Couleurs primaires",
+        colors: ["jaune", "magenta", "cyan"],
+        html: "<p>Les couleurs primaires sont les couleurs de base qui ne peuvent pas être obtenues par le mélange d'autres couleurs. Dans le modèle pigmentaire utilisé en arts plastiques et en impression, les couleurs primaires sont le jaune, le magenta et le cyan.</p>"
+      },
+      secondary: {
+        title: "Couleurs secondaires",
+        colors: ["orange", "violet", "vert"],
+        html: "<p>Les couleurs secondaires sont obtenues par le mélange de deux couleurs primaires :</p><ul><li>jaune + magenta = orange</li><li>magenta + cyan = violet</li><li>cyan + jaune = vert</li></ul>"
+      },
+      tertiary: {
+        title: "Couleurs tertiaires",
+        colors: ["jaune-orange", "rouge-orange", "rouge-violet", "bleu-violet", "bleu-vert", "jaune-vert"],
+        html: "<p>Les couleurs tertiaires sont obtenues en mélangeant une couleur primaire avec une couleur secondaire voisine sur le cercle chromatique.</p>"
+      },
+      warm: {
+        title: "Couleurs chaudes",
+        colors: ["jaune", "jaune-orange", "orange", "rouge-orange", "magenta"],
+        html: "<p>Les couleurs chaudes rappellent le soleil, le feu, l'énergie et la chaleur. Elles attirent souvent l'attention et donnent une impression de proximité.</p>"
+      },
+      cool: {
+        title: "Couleurs froides",
+        colors: ["violet", "bleu-violet", "cyan", "bleu-vert", "vert"],
+        html: "<p>Les couleurs froides rappellent l'eau, la glace, le ciel et la nature. Elles donnent souvent une impression de calme, de fraîcheur ou d'éloignement.</p>"
+      }
+    };
+
+    const svgCenter = 320;
+    const segmentRadius = 230;
+    const labelRadiusPercent = 43;
+    const segmentAngle = 360 / colorData.length;
+    const segmentsLayer = document.querySelector("#segmentsLayer");
+    const wheelShell = document.querySelector("#wheelShell");
+    const infoTitle = document.querySelector("#infoTitle");
+    const infoText = document.querySelector("#infoText");
+    const selectionList = document.querySelector("#selectionList");
+    const buttons = [...document.querySelectorAll(".tool-button")];
+    const segmentElements = new Map();
+    const labelElements = new Map();
+
+    function polarPoint(radius, angleInDegrees) {
+      const angleInRadians = angleInDegrees * Math.PI / 180;
+      return {
+        x: svgCenter + radius * Math.cos(angleInRadians),
+        y: svgCenter + radius * Math.sin(angleInRadians)
+      };
+    }
+
+    function buildSegmentPath(index) {
+      const startAngle = -90 - segmentAngle / 2 + index * segmentAngle;
+      const endAngle = startAngle + segmentAngle;
+      const start = polarPoint(segmentRadius, startAngle);
+      const end = polarPoint(segmentRadius, endAngle);
+
+      return [
+        `M ${svgCenter} ${svgCenter}`,
+        `L ${start.x.toFixed(3)} ${start.y.toFixed(3)}`,
+        `A ${segmentRadius} ${segmentRadius} 0 0 1 ${end.x.toFixed(3)} ${end.y.toFixed(3)}`,
+        "Z"
+      ].join(" ");
+    }
+
+    function createWheel() {
+      colorData.forEach((color, index) => {
+        const segment = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        segment.setAttribute("d", buildSegmentPath(index));
+        segment.setAttribute("fill", color.hex);
+        segment.setAttribute("class", "color-segment");
+        segment.style.setProperty("--segment-color", color.hex);
+        segmentsLayer.appendChild(segment);
+        segmentElements.set(color.id, segment);
+
+        const label = document.createElement("span");
+        const labelAngle = -90 + index * segmentAngle;
+        const x = 50 + labelRadiusPercent * Math.cos(labelAngle * Math.PI / 180);
+        const y = 50 + labelRadiusPercent * Math.sin(labelAngle * Math.PI / 180);
+        label.className = "color-label";
+        label.textContent = color.name;
+        label.style.left = `${x}%`;
+        label.style.top = `${y}%`;
+        label.style.setProperty("--label-color", color.hex);
+
+        if (x > 72) {
+          label.style.transform = "translate(-100%, -50%)";
+          label.style.textAlign = "right";
+        } else if (x < 28) {
+          label.style.transform = "translate(0, -50%)";
+          label.style.textAlign = "left";
+        } else {
+          label.style.transform = "translate(-50%, -50%)";
+        }
+
+        wheelShell.appendChild(label);
+        labelElements.set(color.id, label);
+      });
+    }
+
+    function renderSelectionChips(selectedIds) {
+      selectionList.innerHTML = "";
+      selectedIds.forEach((id) => {
+        const color = colorData.find((item) => item.id === id);
+        const chip = document.createElement("span");
+        chip.className = "selection-chip";
+        chip.style.setProperty("--chip-color", color.hex);
+        chip.textContent = color.name;
+        selectionList.appendChild(chip);
+      });
+    }
+
+    function updateWheel(categoryKey) {
+      const category = categoryData[categoryKey];
+      const selected = new Set(category.colors);
+      const showAll = categoryKey === "all";
+
+      colorData.forEach((color) => {
+        const segment = segmentElements.get(color.id);
+        const label = labelElements.get(color.id);
+        const isSelected = selected.has(color.id);
+
+        segment.classList.toggle("is-selected", !showAll && isSelected);
+        segment.classList.toggle("is-dimmed", !showAll && !isSelected);
+        label.classList.toggle("is-selected", !showAll && isSelected);
+      });
+    }
+
+    function updateButtons(categoryKey) {
+      buttons.forEach((button) => {
+        const isActive = button.dataset.category === categoryKey;
+        button.setAttribute("aria-pressed", String(isActive));
+      });
+    }
+
+    function selectCategory(categoryKey) {
+      const category = categoryData[categoryKey];
+      infoTitle.textContent = category.title;
+      infoText.innerHTML = category.html;
+      updateButtons(categoryKey);
+      updateWheel(categoryKey);
+      renderSelectionChips(category.colors);
+    }
+
+    buttons.forEach((button) => {
+      button.addEventListener("click", () => {
+        selectCategory(button.dataset.category);
+      });
+    });
+
+    createWheel();
+    selectCategory("all");
+  </script>
+</body>
+</html>
